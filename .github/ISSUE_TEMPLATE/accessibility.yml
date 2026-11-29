@@ -1,0 +1,22 @@
+name: Accessibility barrier
+description: Report an accessibility problem without sharing personal or sensitive data
+title: "[Accessibility]: "
+body:
+  - type: textarea
+    id: barrier
+    attributes:
+      label: Barrier and expected behavior
+      description: Explain the affected task and how it should work.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Use synthetic examples only. Do not include personal data, credentials or recordings.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Version, page, OS, browser and assistive technology (if relevant)

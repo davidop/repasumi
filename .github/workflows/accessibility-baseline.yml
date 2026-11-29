@@ -1,0 +1,62 @@
+name: Accessibility baseline
+on:
+  pull_request:
+    paths:
+      - 'ACCESSIBILITY.md'
+      - 'AGENTS.md'
+      - 'docs/accessibility-audit.md'
+      - '.github/instructions/accessibility.instructions.md'
+      - '.github/ISSUE_TEMPLATE/accessibility.yml'
+      - '.github/workflows/accessibility-baseline.yml'
+      - 'web/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate policy structure
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          policy = Path('ACCESSIBILITY.md').read_text(encoding='utf-8')
+          for heading in ('## Scope and commitment', '## Known limitations and evaluation status', '## Reporting a barrier', '## Contributor expectations and maintenance'):
+              if heading not in policy:
+                  raise SystemExit(f'Missing section: {heading}')
+          assert Path('docs/accessibility-audit.md').is_file()
+          print('Policy structure verified; not a conformance assessment.')
+          PY
+  browser-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install isolated scanner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/a11y" --no-audit --no-fund --save-exact playwright@1.65.1 @axe-core/playwright@4.14.1
+          "$RUNNER_TEMP/a11y/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Scan local static entry points (baseline, findings non-blocking)
+        run: |
+          python -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/a11y/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in {1..20}; do curl --silent --fail http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
+          cp .github/scripts/accessibility-scan.cjs "$RUNNER_TEMP/a11y/scan.cjs"
+          node "$RUNNER_TEMP/a11y/scan.cjs" web/index.html
+      - name: Upload scan evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: accessibility-baseline
+          path: accessibility-results.json
+          if-no-files-found: warn
